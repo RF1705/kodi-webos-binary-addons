@@ -1,0 +1,7 @@
+.cache/
+dist/
+kodi/
+kodi-deps/
+stage/
+*.log
+.DS_Store

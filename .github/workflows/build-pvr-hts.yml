@@ -1,0 +1,100 @@
+name: Build pvr.hts for webOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/build-pvr-hts.yml
+      - config/piers.env
+      - scripts/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webos-pvr-hts-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout build repository
+        uses: actions/checkout@v6
+
+      - name: Load pinned configuration
+        shell: bash
+        run: |
+          set -a
+          source config/piers.env
+          set +a
+          grep -E '^[A-Z0-9_]+=' config/piers.env >> "$GITHUB_ENV"
+
+      - name: Install host dependencies
+        run: scripts/install-host-deps.sh
+
+      - name: Checkout pinned Kodi source
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ env.KODI_REPOSITORY }}
+          ref: ${{ env.KODI_COMMIT }}
+          path: kodi
+          fetch-depth: 1
+
+      - name: Cache source tarballs and compiler output
+        uses: actions/cache@v5
+        with:
+          path: |
+            .cache/xbmc-tarballs
+            ~/.cache/ccache
+          key: webos-${{ runner.arch }}-${{ env.TOOLCHAIN_RELEASE }}-${{ env.KODI_COMMIT }}-v1
+          restore-keys: |
+            webos-${{ runner.arch }}-${{ env.TOOLCHAIN_RELEASE }}-
+
+      - name: Download and relocate toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/webos-toolchain"
+          curl --fail --location --retry 5 --output "$RUNNER_TEMP/toolchain.tar.bz2" "$TOOLCHAIN_URL"
+          tar -xjf "$RUNNER_TEMP/toolchain.tar.bz2" -C "$RUNNER_TEMP/webos-toolchain"
+          RELOCATE=$(find "$RUNNER_TEMP/webos-toolchain" -name relocate-sdk.sh -print -quit)
+          test -n "$RELOCATE"
+          TOOLCHAIN_DIR=$(dirname "$RELOCATE")
+          "$TOOLCHAIN_DIR/relocate-sdk.sh"
+          echo "TOOLCHAIN_DIR=$TOOLCHAIN_DIR" >> "$GITHUB_ENV"
+          "$TOOLCHAIN_DIR/bin/arm-webos-linux-gnueabi-gcc" --version
+
+      - name: Apply SDK compatibility fixes
+        run: scripts/apply-kodi-patches.sh "$GITHUB_WORKSPACE/kodi"
+
+      - name: Build Kodi dependencies and pvr.hts
+        env:
+          KODI_DIR: ${{ github.workspace }}/kodi
+        run: scripts/build-addon.sh
+
+      - name: Package and inspect add-on
+        run: scripts/package-addon.sh
+
+      - name: Record build sizes
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '## Build sizes'
+            echo '```text'
+            du -sh kodi kodi-deps stage .cache/xbmc-tarballs ~/.cache/ccache 2>/dev/null || true
+            df -h .
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload add-on artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: pvr.hts-${{ env.KODI_VERSION }}-webos
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
