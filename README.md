@@ -28,3 +28,19 @@ The toolchain release is pinned by tag and URL. Before treating builds as releas
 4. Generate `addons.xml` and deploy a Kodi repository through GitHub Pages.
 5. Add a build matrix for selected PVR/inputstream add-ons.
 6. Consider a GHCR builder image only after real cache and disk measurements are known.
+
+## Downloaded Actions artifact
+
+The file downloaded from GitHub Actions is an outer **build bundle**. Extract it once. It contains diagnostics and one inner ZIP such as:
+
+```text
+pvr.hts-22.9.1-22.0-beta1-webos.zip
+```
+
+Install that inner ZIP in Kodi without extracting it. The workflow verifies automatically that `pvr.hts.so` and its versioned link are stored as Unix symlinks.
+
+To inspect the links after extracting the inner ZIP on macOS, do not use only `find -type f`, because that excludes symlinks. Use:
+
+```bash
+find pvr.hts -maxdepth 1 -type l -exec ls -l {} +
+```
