@@ -50,10 +50,47 @@ fi
 
 "$READELF" -d "$SO_FILE" | tee "$OUT/${ADDON}-${VERSION}.needed.txt"
 
+{
+  "$READELF" -h "$SO_FILE"
+  "$READELF" -A "$SO_FILE"
+  "$READELF" -V "$SO_FILE"
+  "$READELF" -Ws "$SO_FILE"
+} > "$OUT/${ADDON}-${VERSION}.elf.txt"
+
 PACKAGE="$OUT/${ADDON}-${VERSION}-${KODI_VERSION}-webos.zip"
 pushd "$GITHUB_WORKSPACE/stage/addons" >/dev/null
 zip -r -y "$PACKAGE" "$ADDON"
 popd >/dev/null
+
+# Also produce a ZIP with regular files instead of symlinks for Kodi installers.
+FLAT_PACKAGE="$OUT/${ADDON}-${VERSION}-${KODI_VERSION}-webos-no-symlinks.zip"
+python3 - "$PACKAGE" "$FLAT_PACKAGE" <<'PYFLAT'
+import pathlib
+import posixpath
+import stat
+import sys
+import zipfile
+
+with zipfile.ZipFile(sys.argv[1]) as src, zipfile.ZipFile(sys.argv[2], "w", zipfile.ZIP_DEFLATED) as dst:
+    for entry in src.infolist():
+        target = entry
+        seen = set()
+        while stat.S_ISLNK(target.external_attr >> 16):
+            if target.filename in seen:
+                raise RuntimeError("Symlink cycle: " + target.filename)
+            seen.add(target.filename)
+            link = src.read(target).decode("utf-8")
+            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(target.filename), link))
+            if link.startswith("/") or resolved.split("/")[0] != entry.filename.split("/")[0]:
+                raise RuntimeError("Unsafe symlink: " + link)
+            target = src.getinfo(resolved)
+        if target is not entry:
+            if target.is_dir():
+                raise RuntimeError("Unexpected directory symlink")
+            entry.external_attr = target.external_attr
+            entry.compress_type = zipfile.ZIP_DEFLATED
+        dst.writestr(entry, src.read(target))
+PYFLAT
 
 # Verify that the installable ZIP really stores the .so links as Unix symlinks.
 python3 - "$PACKAGE" "$ADDON" "${SO_LINKS[@]}" <<'PY'
