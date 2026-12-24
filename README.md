@@ -1,6 +1,8 @@
 # webOS binary add-on builder for Kodi
 
-First milestone: reproduce the locally successful `pvr.hts` build for Kodi 22 Beta 1 on a native GitHub ARM64 runner.
+Build the Tvheadend HTSP client (`pvr.hts`) for Kodi 22 Piers on webOS using a native GitHub ARM64 runner. The active target is Kodi 22.0 RC2 (`21.90.902`), matching the version currently listed by the webOS Homebrew Channel.
+
+The previous Beta 1 build passed CI. RC2 must pass CI and be tested in Kodi before compatibility is confirmed.
 
 ## Why this layout
 
@@ -11,10 +13,12 @@ First milestone: reproduce the locally successful `pvr.hts` build for Kodi 22 Be
 
 ## Start
 
-1. Create a public GitHub repository.
-2. Copy these files into it and push `main`.
-3. Open **Actions → Build pvr.hts for webOS → Run workflow**.
-4. Download the artifact and test it with the Kodi build matching the pinned commit.
+1. Open **Actions → Build pvr.hts for webOS → Run workflow** (configuration changes on `main` also trigger builds).
+2. Download the artifact from a successful run and extract the outer bundle.
+3. In Kodi, enable unknown sources if necessary, then choose Add-ons → Install from zip file and select the inner `pvr.hts` ZIP.
+4. Enable and configure Tvheadend HTSP Client with your server address and credentials. Test live TV and recordings.
+
+No Kodi IPK replacement or projector-specific package is required for the add-on itself. Projector playback is not yet verified.
 
 ## Reproducibility note
 
@@ -34,7 +38,7 @@ The toolchain release is pinned by tag and URL. Before treating builds as releas
 The file downloaded from GitHub Actions is an outer **build bundle**. Extract it once. It contains diagnostics and one inner ZIP such as:
 
 ```text
-pvr.hts-22.9.1-22.0-beta1-webos.zip
+pvr.hts-<addon-version>-22.0-rc2-webos.zip
 ```
 
 Install that inner ZIP in Kodi without extracting it. The workflow verifies automatically that `pvr.hts.so` and its versioned link are stored as Unix symlinks.
