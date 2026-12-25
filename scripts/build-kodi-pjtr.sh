@@ -29,7 +29,7 @@ if (( ${#packages[@]} != 1 )); then
   printf 'Expected one IPK, got %s\n' "${#packages[@]}" >&2
   exit 1
 fi
-package="$out/org.xbmc.kodi-webos-22.0-rc2-legacy-starfish-v1.ipk"
+package="$out/org.xbmc.kodi-webos-22.0-rc2-legacy-starfish-v2.ipk"
 cp "${packages[0]}" "$package"
 
 # Check the actual package, not just the staging tree.

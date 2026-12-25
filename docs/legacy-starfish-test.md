@@ -1,19 +1,15 @@
-# Experimental Kodi RC2 / legacy Starfish test
+# Experimental Kodi RC2 / legacy Starfish v2
 
-Target: LG CineBeam PJTR HU70LS (webOS 4.x). Kodi's software decoder plays Tvheadend streams but is too slow. The hardware decoder crashes when playback starts. An earlier crash trace showed LG's OpenMAX/RPC libraries during Starfish initialization; the current RC2 crash trace is not available.
+Target: LG CineBeam PJTR HU70LS. Software decoding plays Tvheadend but too slowly. Hardware decoding crashes at playback start. v1's reduced payload still crashed. The device reported platform code 0, and the new kernel log showed Realtek decoder frees of unknown physical addresses. Neither establishes the actual failing function.
 
-## Hypothesis
+## v2 experiment
 
-Kodi RC2's native media pipeline sends optional adaptive-resolution, event and seek parameters not present in the older video-only load contract. Older firmware may reject them or crash while initializing. The patch uses a leaner load payload only when the device reports webOS < 5 (including an unknown platform code of 0), **and** has no Wayland exported-window support, for clear non-Dolby-Vision playback. It keeps native video/audio decode, ACB and stream dimensions. It does not claim to fix Dolby Vision, modify LG firmware, or fall back to software decoding. The earlier Omega crash means this hypothesis may not explain the underlying issue.
+Inspired by the Cobalt shared A/V implementation: keep hardware A/V decode and Kodi's existing app ID, omit fixed frame-rate and LIVE fields, use the Cobalt provider/buffer/preroll fields and explicit audio presence, register the ACB media ID before Load if available, and avoid dereferencing private LG player/pipeline objects both on LOADCOMPLETED and on the first packet after flush. The original code path remains for newer, exported-window, protected and Dolby Vision playback. The experimental path is selected only when webOS < 5 (including missing platform code) and no exported window is available, for clear non-DV playback. No firmware modification or software fallback.
 
-## Build and test
+The public Feed/BufferFull retry and timestamp lead limits are already present in Kodi and are retained. The legacy path estimates buffered data using Kodi's local queues and last-fed PTS rather than reading internal GStreamer elements; seek precision and the existing LOADCOMPLETED-before-feeding assumption are not yet validated. The earlier Omega crash may still be inside vendor initialization, before any callback. Cobalt has been confirmed on a newer HU710PB, not this HU70LS.
 
-The dedicated Actions workflow builds the full upstream RC2 source with the compatibility patch and bundles the matching pvr.hts client. Download the IPK from the workflow artifact. The app ID remains `org.xbmc.kodi`, so installing it may replace an existing Kodi installation. Back up Kodi's profile/settings first and retain the original IPK for rollback. Do not uninstall the existing Kodi before backing it up.
+## Test
 
-1. Install the IPK on the target device.
-2. Enable the Starfish decoder and configure Tvheadend if needed.
-3. Start a known clear H.264 HD channel; check picture, sound, smoothness and switching.
-4. If that works, try a recording and local video. Seeking is deliberately experimental (legacy `late_Iframe` mode).
-5. If it crashes, retain the log from the failed session. The marker `PJTR compatibility v1` logs the actual load payload at INFO for clear non-DV legacy playback (no Kodi debug setting required). If logs roll over, also check kodi.old.log.
+Download the v2 IPK from the branch's Actions artifact. The app ID remains `org.xbmc.kodi`; back up existing settings and retain the original IPK for rollback. Install the IPK, enable Starfish, configure Tvheadend if necessary and play a clear H.264 HD channel. Check sound, smoothness and channel switching before recordings/seeking.
 
-The workflow verifies the package contains the native PVR addon and standard Kodi application ID; CI success is not a hardware test. No physical device testing has been done.
+If it crashes, look for `PJTR compatibility v2` and `PJTR v2:` in kodi.log or kodi.old.log. The INFO checkpoints include pre-Load ACB registration, Load entry/return, raw and translated callback numbers (first 40 events), LOADCOMPLETED, Play and setTimeToDecode. No elevated privileges are required for Kodi's own log. Build verification is not a hardware test.

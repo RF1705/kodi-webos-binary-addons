@@ -1,4 +1,4 @@
-name: Build experimental Kodi RC2 for legacy Starfish
+name: Build experimental Kodi RC2 for legacy Starfish v2
 
 on:
   workflow_dispatch:
@@ -75,7 +75,7 @@ jobs:
         run: |
           python3 scripts/patch-legacy-starfish.py "$GITHUB_WORKSPACE/kodi"
           git -C kodi diff --check
-          git -C kodi diff -- xbmc/cores/VideoPlayer/MediaPipelineWebOS.cpp
+          git -C kodi diff -- xbmc/cores/VideoPlayer/MediaPipelineWebOS.cpp xbmc/cores/VideoPlayer/MediaPipelineWebOS.h
 
       - name: Build complete Kodi and bundled pvr.hts IPK
         env:
@@ -91,7 +91,7 @@ jobs:
       - name: Upload experimental IPK
         uses: actions/upload-artifact@v7
         with:
-          name: kodi-22-rc2-legacy-starfish-v1
+          name: kodi-22-rc2-legacy-starfish-v2
           path: dist-kodi-pjtr/*
           if-no-files-found: error
           retention-days: 30
